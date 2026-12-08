@@ -3,9 +3,12 @@
 //!
 //! 与 gridcraft 的关键差异：GridCraft 的 `SheetApp` 已把宿主缝直接暴露为
 //! `new(Session, Services)` / `logic(ctx)` / `ui(ui)`，无需 patch 上游。TextureCraft 的
-//! `TextureCraftApp` 是 `impl eframe::App`，与 `eframe::Frame` 绑死。已在 ui-egui 加了无 `Frame`
-//! 的宿主入口（`new_for_host` / `logic_host` / `ui_host`），本适配层完全**不构造 `eframe::Frame`**
-//! （避免 winit 依赖）：桌面/网页走原 `eframe::App` 路径，鸿蒙走宿主入口。
+//! `TextureCraftApp` 是 `impl eframe::App`，与 `eframe::Frame` 绑死。0.7.1 的宿主缝：
+//! 构造器 `new(cc: &eframe::CreationContext, session)`，逐帧钩子是 `eframe::App` trait 的
+//! `raw_input_hook`/`logic`/`ui`。本适配层用 `_new_kittest` 造空壳 `CreationContext`/`Frame`
+//! （句柄皆 `Err(NotSupported)`、window 为 None），以 UFCS 驱动 trait 钩子，不跑 winit 事件
+//! 循环；3D GpuLink 经上游 OHOS 门控缝 `host_bind_gpu` 构建（`gpu::init` 是 `pub(crate)`，
+//! crate 外不可见）。
 #![allow(clippy::needless_lifetimes)]
 mod appearance;
 mod bridge;
@@ -425,12 +428,18 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
         }
     };
 
-    // 保存后端：内存 KV（首版）。`new_for_host` 用它加载已存 UI 状态（此处为空）。
+    // 保存后端：内存 KV（首版）。`new` 用它加载已存 UI 状态（此处为空）。
     let mut storage = MemoryStorage::default();
 
-    // 起始 render_state 为 None：attach 时再绑定 GLES 并回填。3D 视口在 GLES 上由上游
-    // `device_supports_tracing` 优雅降级——v1 不要求 3D 跑通，只要求 2D 主 UI 渲染。
-    let mut app = TextureCraftApp::new_for_host(&ctx, None, Some(&storage), session);
+    // 起始 render_state 为 None：attach 时再绑定 GLES 并经 `host_bind_gpu` 回填。3D 视口在
+    // GLES 上由上游 `device_supports_tracing` 优雅降级——v1 不要求 3D 跑通，只要求 2D 主 UI 渲染。
+    // 0.7.1 构造器：`TextureCraftApp::new(cc, session)`；`_new_kittest` 给空句柄与 mock
+    // integration info，这里只回填 storage 引用。`drop(cc)` 提前结束对 storage 的借用，
+    // 后面 `eframe::App::save(&mut app, &mut storage)` 才不冲突。
+    let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    cc.storage = Some(&storage);
+    let mut app = TextureCraftApp::new(&cc, session);
+    drop(cc);
 
     // 文件对话框桥接：鸿蒙无原生窗口驱动 craft-dialogs 的原生路径，故登记一个 override，把每个
     // 文件请求经 `bridge::request` 交给 ArkTS 的系统 picker（pickDocument 把选中文件复制进沙箱
@@ -477,8 +486,10 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
 
     bridge::notify(0, "stage", "editor ready", &[]);
 
-    // 起始逻辑帧（无用户输入）：让 app 在宿主登记后先跑一次 logic。
-    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| app.logic_host(ctx));
+    // 起始逻辑帧（无用户输入）：让 app 在宿主登记后先跑一次 logic。与 eframe 原生循环同款：
+    // `Frame` 用 `_new_kittest` 空壳（`logic` 钩子不读它）。
+    let mut frame = eframe::Frame::_new_kittest();
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| eframe::App::logic(&mut app, ctx, &mut frame));
 
     let mut render = match render::Render::new(config.display_p3) {
         Ok(render) => render,
@@ -525,15 +536,16 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
                     Message::Attach(ptr, w, h) => {
                         visible = w > 0 && h > 0;
                         render.bind(render::Window(ptr), w, h)?;
-                        // 绑定 GLES 后把 RenderState 回填给 app，并 best-effort 初始化 3D 的 GpuLink。
+                        // 绑定 GLES 后把 RenderState 回填给 app，并经上游 OHOS 缝 `host_bind_gpu`
+                        // 初始化 3D 的 GpuLink（缝内部同时赋 render_state 与调 gpu::init）。
                         // gpu::init 在 GLES 上可能不可用：包裹 catch_unwind，失败只跳过 3D、不阻断启动。
-                        app.render_state = render.egui_render_state();
-                        if let Some(rs) = app.render_state.as_ref() {
+                        if let Some(rs) = render.egui_render_state() {
                             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                texturecraft_ui_egui::gpu::init(rs, &ctx)
+                                app.host_bind_gpu(rs, &ctx)
                             })) {
-                                Ok(link) => app.gpu = Some(link),
-                                Err(_) => bridge::notify(0, "diagnostic", "3D GpuLink init skipped on GLES", &[]),
+                                Ok(Ok(())) => bridge::notify(0, "diagnostic", "3D GpuLink bound on GLES", &[]),
+                                Ok(Err(error)) => bridge::notify(0, "diagnostic", &format!("3D GpuLink init failed on GLES: {error}"), &[]),
+                                Err(_) => bridge::notify(0, "diagnostic", "3D GpuLink init panicked on GLES", &[]),
                             }
                         }
                         bridge::resume();
@@ -729,18 +741,20 @@ fn first_frame_marker(painted: bool) -> bool {
 fn editor_frame(
     ctx: &egui::Context,
     app: &mut TextureCraftApp,
-    raw: egui::RawInput,
+    mut raw: egui::RawInput,
 ) -> egui::FullOutput {
-    // 与上游宿主一致：每个 pass 的首拍都推进一次 `logic_host`（内含逐帧 tick），随后把 `ui_host`
-    // 画进 CentralPanel。只跑首帧会让界面停摆。
+    // 与 eframe 原生循环（epi_integration.rs）逐帧顺序一致：先 `raw_input_hook`（paint-release /
+    // pointer-lock 改写原始输入），再同一 `run_ui` pass 内 `logic` → `ui`。`Frame` 是 `_new_kittest`
+    // 空壳：两个钩子只把它当文件对话框/文件面板的父句柄传递，鸿蒙上这两条路分别走 override
+    // 与优雅降级，不会读取句柄（皆 `Err(NotSupported)`）。
+    eframe::App::raw_input_hook(app, ctx, &mut raw);
+    let mut frame = eframe::Frame::_new_kittest();
     let output = ctx.run_ui(raw, |ui| {
-        if ui.ctx().current_pass_index() == 0 {
-            app.logic_host(ui.ctx());
-        }
-        app.ui_host(ui);
+        eframe::App::logic(app, ui.ctx(), &mut frame);
+        eframe::App::ui(app, ui, &mut frame);
     });
-    // 排空文件对话框队列：`ui_host` 里用户点「打开」只把请求入队（鸿蒙 `show_pending` 被 cfg 排除），
-    // 此处经 override → `bridge::request` 阻塞等 ArkTS picker 应答，下一帧 `logic_host` 取答案跑 then。
+    // 排空文件对话框队列：`ui` 钩子里 `show_pending` 已经同步经 override 应答（阻塞等 ArkTS
+    // picker），此处再兜底排一次（通常已空），确保无残留队列。
     app.file_dialogs.drain_override::<bridge::DialogWindow>();
     output
 }

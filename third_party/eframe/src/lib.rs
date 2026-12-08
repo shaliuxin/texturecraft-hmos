@@ -200,21 +200,17 @@ pub use web::{WebLogger, WebRunner};
 // ----------------------------------------------------------------------------
 // When compiling natively
 
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+// OHOS 补丁：winit 运行时（事件循环/窗口/视口）由 ArkTS+C++ NAPI 侧拥有，
+// 整个 native 模块在 OHOS 上排除，eframe 只剩类型与 App trait。
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 mod native;
 
-#[cfg(all(target_os = "macos", not(target_env = "ohos")))]
+#[cfg(target_os = "macos")]
 pub use native::macos::WindowChromeMetrics;
 
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 pub use native::run::EframeWinitApplication;
 
 #[cfg(all(
@@ -232,17 +228,14 @@ pub trait ViewportHooks: Send + Sync {}
 
 #[cfg(all(
     not(any(target_arch = "wasm32", target_os = "ios")),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
+    not(target_env = "ohos")
 ))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 pub use native::run::EframePumpStatus;
 
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features"),
-    feature = "persistence"
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+#[cfg(feature = "persistence")]
 pub use native::file_storage::storage_dir;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -321,11 +314,8 @@ pub(crate) fn maybe_attach_inspection_plugin(_ctx: &egui::Context, _label: Optio
 ///
 /// # Errors
 /// This function can fail if we fail to set up a graphics context.
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 #[allow(clippy::allow_attributes, clippy::needless_pass_by_value)]
 pub fn run_native(
     app_name: &str,
@@ -342,11 +332,8 @@ pub fn run_native(
 ///
 /// # Errors
 /// This function can fail if we fail to set up a graphics context.
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 #[allow(clippy::allow_attributes, clippy::needless_pass_by_value)]
 pub fn run_native_ext(
     app_name: &str,
@@ -416,11 +403,8 @@ pub fn run_native_ext(
 /// ```
 ///
 /// See the `external_eventloop` example for a more complete example.
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 pub fn create_native<'a>(
     app_name: &str,
     mut native_options: NativeOptions,
@@ -454,11 +438,8 @@ pub fn create_native<'a>(
     }
 }
 
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 fn init_native(app_name: &str, native_options: &mut NativeOptions) -> Renderer {
     #[cfg(not(feature = "__screenshot"))]
     assert!(
@@ -526,11 +507,8 @@ fn init_native(app_name: &str, native_options: &mut NativeOptions) -> Renderer {
 ///
 /// # Errors
 /// This function can fail if we fail to set up a graphics context.
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(target_env = "ohos"),
-    any(feature = "glow", feature = "wgpu_no_default_features")
-))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 pub fn run_ui_native(
     app_name: &str,
     native_options: NativeOptions,

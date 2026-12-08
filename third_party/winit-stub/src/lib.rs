@@ -73,6 +73,48 @@ pub mod window {
     #[derive(Clone, Default)]
     pub struct Window;
 
+    #[cfg(feature = "rwh_06")]
+    impl raw_window_handle::HasWindowHandle for Window {
+        fn window_handle(&self) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+            // OHOS: the native side owns the real window; this stub is never used for actual rendering.
+            // Return a dangling handle that will never be dereferenced on OHOS.
+            unsafe {
+                Ok(raw_window_handle::WindowHandle::borrow_raw(
+                    raw_window_handle::RawWindowHandle::OhosNdk(
+                        raw_window_handle::OhosNdkWindowHandle::new(std::ptr::NonNull::dangling())
+                    )
+                ))
+            }
+        }
+    }
+
+    #[cfg(feature = "rwh_06")]
+    impl raw_window_handle::HasDisplayHandle for Window {
+        fn display_handle(&self) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+            // OHOS: display handle is managed by the native side.
+            Ok(raw_window_handle::DisplayHandle::ohos())
+        }
+    }
+
+    impl Window {
+        /// Return the inner size of the window. On OHOS, this is managed by the native side.
+        pub fn inner_size(&self) -> super::dpi::PhysicalSize<u32> {
+            // OHOS: the native side owns the window; this stub returns a placeholder size.
+            super::dpi::PhysicalSize::new(0, 0)
+        }
+
+        /// Return the physical cursor position. On OHOS, this is managed by the native side.
+        pub fn cursor_position(&self) -> Option<super::dpi::PhysicalPosition<f64>> {
+            None
+        }
+
+        /// Notify the window system that we're about to present a frame.
+        /// On OHOS, this is managed by the native side and is a no-op.
+        pub fn pre_present_notify(&self) {
+            // OHOS: no-op, the native side handles presentation.
+        }
+    }
+
     #[derive(Clone, Default)]
     pub struct WindowAttributes;
 
@@ -103,4 +145,76 @@ pub mod platform {
             }
         }
     }
+}
+
+/// DPI and physical size types referenced by egui-wgpu's winit integration.
+pub mod dpi {
+    /// Physical size in physical pixels. Fields are public to match winit's API.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct PhysicalSize<T: 'static> {
+        pub width: T,
+        pub height: T,
+    }
+
+    impl<T: Clone + Copy + Default + PartialEq + Eq + std::fmt::Debug + 'static> PhysicalSize<T> {
+        pub fn new(width: T, height: T) -> Self {
+            Self { width, height }
+        }
+
+        pub fn width(&self) -> T {
+            self.width
+        }
+
+        pub fn height(&self) -> T {
+            self.height
+        }
+    }
+
+    /// Logical size in logical pixels.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct LogicalSize<T: 'static> {
+        width: T,
+        height: T,
+    }
+
+    impl<T: Clone + Copy + Default + PartialEq + Eq + std::fmt::Debug + 'static> LogicalSize<T> {
+        pub fn new(width: T, height: T) -> Self {
+            Self { width, height }
+        }
+
+        pub fn width(&self) -> T {
+            self.width
+        }
+
+        pub fn height(&self) -> T {
+            self.height
+        }
+    }
+
+    /// Physical position in physical pixels.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    pub struct PhysicalPosition<T: 'static> {
+        x: T,
+        y: T,
+    }
+
+    impl<T: Clone + Copy + Default + PartialEq + Eq + std::fmt::Debug + 'static> PhysicalPosition<T> {
+        pub fn new(x: T, y: T) -> Self {
+            Self { x, y }
+        }
+
+        pub fn x(&self) -> T {
+            self.x
+        }
+
+        pub fn y(&self) -> T {
+            self.y
+        }
+    }
+}
+
+/// Re-export of raw-window-handle types when rwh_06 feature is enabled.
+#[cfg(feature = "rwh_06")]
+pub mod raw_window_handle {
+    pub use raw_window_handle::*;
 }

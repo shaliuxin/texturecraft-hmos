@@ -17,6 +17,9 @@ publish = false
 [lib]
 name = "egui_winit"
 
+# No dependencies: the patched eframe (third_party/eframe) references no
+# `egui_winit` symbols on OHOS, so the stub is a bare crate identity + features.
+
 [features]
 default = []
 # Feature names referenced from eframe's feature graph; all no-ops on OHOS.

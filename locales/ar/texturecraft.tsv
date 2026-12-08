@@ -174,7 +174,6 @@
 	Couldn't read the render back from the GPU	تعذرت قراءة التصيير من وحدة معالجة الرسوميات (GPU)
 	Couldn't save the render: {error}	تعذر حفظ التصيير: {error}
 	Couldn't save {name}: {error}	تعذر حفظ {name}: {error}
-	Count per stamp	العدد لكل طبعة
 	Crate	صندوق
 	Create	إنشاء
 	Create smart material	إنشاء مادة ذكية
@@ -312,7 +311,6 @@
 	Glow	توهج
 	Gradient	تدرج لوني
 	Gradient Map	خريطة التدرج
-	Gravity	الجاذبية
 	Gray	رمادي
 	Gray + A	رمادي + A
 	Gray 50%	رمادي 50%
@@ -393,7 +391,6 @@
 	Lens size: how quickly things blur away from the focus distance	حجم العدسة: سرعة تمويه العناصر البعيدة عن مسافة التركيز
 	Level	المستوى
 	Levels	المستويات
-	Lifetime (steps)	عمر الجسيم (بالخطوات)
 	Light / direction	الضوء / الاتجاه
 	Lighten (Max)	تفتيح (الحد الأقصى)
 	Lightness	الإضاءة
@@ -506,11 +503,8 @@
 	Pan	تحريك العرض (Pan)
 	Parallax occlusion (height channel)	إزاحة المنظور (قناة الارتفاع)
 	Partial mask values follow the layer's height: high parts show first	قيم القناع الجزئية تتبع ارتفاع الطبقة: تظهر الأجزاء المرتفعة أولاً
-	Particle brush (slides down the surface)	فرشاة الجسيمات (تنزلق على السطح)
-	Particle brush: particles slide down the surface	فرشاة الجسيمات: تنزلق الجسيمات على السطح
-	Particles	جسيمات
 	Passthrough	تمرير مباشر (Passthrough)
-	Paste as instance	لصق كنسخة مرتبطة (Instance)
+	Paste layer as instance	لصق كنسخة مرتبطة (Instance)
 	Paste effect	لصق التأثير
 	Paste layer(s)	لصق الطبقة (الطبقات)
 	Path	مسار

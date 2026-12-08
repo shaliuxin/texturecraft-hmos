@@ -2,7 +2,7 @@
 # 把 third_party/eframe 里打过 OHOS 补丁的 eframe 覆盖回 cargo 的 git 检出目录。
 #
 # 背景（见 移植报告.md / 通用清单 §35）：
-#   eframe 在适配层 Cargo.toml 里是 git 依赖（storytold/egui rev 6d518fc7…），
+#   eframe 在适配层 Cargo.toml 里是 git 依赖（storytold/egui rev b9770908…），
 #   其 OHOS 补丁（epi.rs / lib.rs 用 #[cfg(target_env="ohos")] 门控掉 mod native /
 #   run_native / create_native / UserEvent，并让 egui-wgpu 不编译 winit 模块）只能落在
 #   cargo 的 git 检出缓存里：
@@ -24,7 +24,7 @@ SRC="$ROOT/third_party/eframe"
 
 # 与 native/rust/Cargo.toml 中 eframe 的 rev 保持一致；cargo 检出目录用短 hash 名，
 # 故按完整 rev 的前缀匹配目录名（默认取前 7 位，与 cargo 默认短 hash 一致）。
-REV="6d518fc799681571963842f95b55a6b68431b15a"
+REV="b9770908e0f304896f9658d239a7b29cf8af1564"
 REV_PREFIX="${REV:0:7}"
 
 if [ ! -d "$SRC" ]; then

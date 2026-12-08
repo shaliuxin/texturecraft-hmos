@@ -18,4 +18,7 @@ name = "winit"
 
 [features]
 default = []
-rwh_06 = []
+rwh_06 = ["dep:raw-window-handle"]
+
+[dependencies]
+raw-window-handle = { version = "0.6", optional = true }

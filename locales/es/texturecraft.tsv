@@ -174,7 +174,6 @@
 	Couldn't read the render back from the GPU	No se pudo recuperar el render de la GPU
 	Couldn't save the render: {error}	No se pudo guardar el render: {error}
 	Couldn't save {name}: {error}	No se pudo guardar {name}: {error}
-	Count per stamp	Cantidad por estampado
 	Crate	Caja
 	Create	Crear
 	Create smart material	Crear material inteligente
@@ -312,7 +311,6 @@
 	Glow	Resplandor
 	Gradient	Degradado
 	Gradient Map	Mapa de degradado
-	Gravity	Gravedad
 	Gray	Gris
 	Gray + A	Gris + A
 	Gray 50%	Gris 50%
@@ -393,7 +391,6 @@
 	Lens size: how quickly things blur away from the focus distance	Tamaño de la lente: lo rápido que se desenfoca todo fuera de la distancia de enfoque
 	Level	Nivel
 	Levels	Niveles
-	Lifetime (steps)	Duración (pasos)
 	Light / direction	Luz / dirección
 	Lighten (Max)	Aclarar (máx.)
 	Lightness	Claridad
@@ -506,11 +503,8 @@
 	Pan	Desplazar
 	Parallax occlusion (height channel)	Oclusión de paralaje (canal de altura)
 	Partial mask values follow the layer's height: high parts show first	Los valores parciales de la máscara siguen la altura de la capa: las partes altas aparecen primero
-	Particle brush (slides down the surface)	Pincel de partículas (se deslizan por la superficie)
-	Particle brush: particles slide down the surface	Pincel de partículas: las partículas se deslizan por la superficie
-	Particles	Partículas
 	Passthrough	Paso directo
-	Paste as instance	Pegar como instancia
+	Paste layer as instance	Pegar como instancia
 	Paste effect	Pegar efecto
 	Paste layer(s)	Pegar capa(s)
 	Path	Trazado
