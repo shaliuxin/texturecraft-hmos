@@ -180,19 +180,42 @@ impl GpuRender {
         })
     }
 
-    pub fn egui_render_state(&self) -> egui_wgpu::RenderState {
-        // egui 0.37 的 RenderState 比 0.36 精简：只保留 7 个字段
-        // （msaa/surface_config/device_lost 在 0.37 已并入 RendererOptions 或内部处理）。
-        egui_wgpu::RenderState {
-            adapter: self.adapter.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            available_adapters: vec![self.adapter.clone()],
+    pub fn egui_render_state(&self) -> Result<egui_wgpu::RenderState, String> {
+        // 0.7.3（egui fork rev c455004）起 `RenderState` 新增私有字段 `device_lost`，
+        // 结构体字面量构造不再可行。改用官方公共构造器 `RenderState::create` +
+        // `WgpuSetup::Existing`（传入适配层已有的 instance/adapter/device/queue，
+        // 不重建 GPU 设备），pollster 驱动内部异步（与 `new()` 同法）。
+        // 构造后按适配层语义回填公共字段：
+        //   - `target_format` 保持 EGL surface 的 `config.format`（0.7.1 行为：
+        //     surface 格式须与 NativeWindow 缓冲布局一致，不用 create() 内部计算值）；
+        //   - `renderer` 复用 `self.renderer`（gpu::init 向其中写入 GpuState、适配层
+        //     2D 绘制路径使用的同一个 Arc），丢弃 create() 内部临时构造的 Renderer；
+        //   - `available_adapters` 保持 0.7.1 语义（仅自身 adapter）。
+        let mut config = egui_wgpu::WgpuConfiguration::default();
+        config.wgpu_setup = egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
             instance: self.instance.clone(),
+            adapter: self.adapter.clone(),
             device: self.device.clone(),
             queue: self.queue.clone(),
-            target_format: self.config.format,
-            renderer: self.renderer.clone(),
+        });
+        let mut rs = pollster::block_on(egui_wgpu::RenderState::create(
+            &config,
+            &self.instance,
+            self.surface.as_ref(),
+            egui_wgpu::RendererOptions {
+                msaa_samples: 1,
+                depth_stencil_format: None,
+                ..Default::default()
+            },
+        ))
+        .map_err(|e| format!("RenderState::create failed: {e}"))?;
+        rs.target_format = self.config.format;
+        rs.renderer = self.renderer.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            rs.available_adapters = vec![self.adapter.clone()];
         }
+        Ok(rs)
     }
 
     pub fn resize(&mut self, w: u32, h: u32) -> Result<(), String> {
@@ -419,8 +442,11 @@ impl Render {
         }
     }
 
-    pub fn egui_render_state(&self) -> Option<egui_wgpu::RenderState> {
-        self.gpu.as_ref().map(GpuRender::egui_render_state)
+    pub fn egui_render_state(&self) -> Result<egui_wgpu::RenderState, String> {
+        match self.gpu.as_ref() {
+            Some(gpu) => gpu.egui_render_state(),
+            None => Err("native GPU renderer unavailable".to_string()),
+        }
     }
 
     pub fn bind(&mut self, window: Window, w: u32, h: u32) -> Result<(), String> {

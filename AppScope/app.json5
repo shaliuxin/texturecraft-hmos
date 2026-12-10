@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "io.github.shaliuxin.texturecraft.hmos",
     "vendor": "texturecraft-hmos",
-    "versionCode": 701,
-    "versionName": "0.7.1",
+    "versionCode": 703,
+    "versionName": "0.7.3",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

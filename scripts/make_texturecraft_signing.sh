@@ -27,10 +27,10 @@ SIGTOOL="$DEVECO/sdk/default/openharmony/toolchains/lib/hap-sign-tool.jar"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/signing"
 BUNDLE="${TC_BUNDLE:-io.github.shaliuxin.texturecraft.hmos}"
-# 版本号跟随上游 TextureCraft v0.6.1；versionCode 按 major×10000+minor×100+patch 机械映射
-# （0.6.1 → 601），与 AppScope/app.json5、signing/app-profile.json 保持一致。
-VERSION_NAME="${TC_VERSION_NAME:-0.6.1}"
-VERSION_CODE="${TC_VERSION_CODE:-601}"
+# 版本号跟随上游 TextureCraft v0.7.3；versionCode 按 major×10000+minor×100+patch 机械映射
+# （0.7.3 → 703），与 AppScope/app.json5、signing/app-profile.json 保持一致。
+VERSION_NAME="${TC_VERSION_NAME:-0.7.3}"
+VERSION_CODE="${TC_VERSION_CODE:-703}"
 KEYALIAS="texturecraft-debug"
 # 口令与设备 UDID 不入库：从环境变量读取（本地调试时自行 export）。
 #   export TC_KEYPW=... TC_STOREPW=... TC_UID1=<设备UDID> TC_UID2=<设备UDID>

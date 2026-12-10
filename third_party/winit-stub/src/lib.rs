@@ -113,6 +113,26 @@ pub mod window {
         pub fn pre_present_notify(&self) {
             // OHOS: no-op, the native side handles presentation.
         }
+
+        /// Set window visibility. eframe fork rev c455004 的 egui-wgpu 在 GPU 设备丢失
+        /// （device-lost 泄漏 surface）时会调用它隐藏对应窗口；OHOS 上窗口显隐由宿主
+        /// （XComponent/Ability）管理，此处为 no-op。
+        pub fn set_visible(&self, _visible: bool) {
+            // OHOS: no-op, the host manages window visibility.
+        }
+
+        /// Query window visibility. Returns `None` to mean "unsupported" — mirrors the
+        /// winit semantic used by egui-wgpu (`is_visible().is_none()` → try minimize).
+        /// OHOS 上可见性由宿主管理，stub 不跟踪，恒返回 `None`。
+        pub fn is_visible(&self) -> Option<bool> {
+            None
+        }
+
+        /// Minimize the window. egui-wgpu device-lost 路径在 `is_visible()` 返回 `None`
+        /// 时调用；OHOS 上窗口状态由宿主管理，此处为 no-op。
+        pub fn set_minimized(&self, _minimized: bool) {
+            // OHOS: no-op, the host manages window state.
+        }
     }
 
     #[derive(Clone, Default)]

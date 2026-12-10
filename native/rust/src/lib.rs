@@ -539,14 +539,17 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
                         // 绑定 GLES 后把 RenderState 回填给 app，并经上游 OHOS 缝 `host_bind_gpu`
                         // 初始化 3D 的 GpuLink（缝内部同时赋 render_state 与调 gpu::init）。
                         // gpu::init 在 GLES 上可能不可用：包裹 catch_unwind，失败只跳过 3D、不阻断启动。
-                        if let Some(rs) = render.egui_render_state() {
-                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                app.host_bind_gpu(rs, &ctx)
-                            })) {
-                                Ok(Ok(())) => bridge::notify(0, "diagnostic", "3D GpuLink bound on GLES", &[]),
-                                Ok(Err(error)) => bridge::notify(0, "diagnostic", &format!("3D GpuLink init failed on GLES: {error}"), &[]),
-                                Err(_) => bridge::notify(0, "diagnostic", "3D GpuLink init panicked on GLES", &[]),
+                        match render.egui_render_state() {
+                            Ok(rs) => {
+                                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    app.host_bind_gpu(rs, &ctx)
+                                })) {
+                                    Ok(Ok(())) => bridge::notify(0, "diagnostic", "3D GpuLink bound on GLES", &[]),
+                                    Ok(Err(error)) => bridge::notify(0, "diagnostic", &format!("3D GpuLink init failed on GLES: {error}"), &[]),
+                                    Err(_) => bridge::notify(0, "diagnostic", "3D GpuLink init panicked on GLES", &[]),
+                                }
                             }
+                            Err(error) => bridge::notify(0, "diagnostic", &format!("RenderState construction failed on GLES: {error}"), &[]),
                         }
                         bridge::resume();
                         deadline = Some(Instant::now());

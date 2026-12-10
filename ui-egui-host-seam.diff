@@ -48,10 +48,10 @@ index 468b57fd..227ba3b2 100644
  
  impl TextureCraftApp {
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index f7aa6126..856db5f9 100644
+index ab4d9f5f..5f5cb194 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -1893,3 +1893,18 @@ fn toasts(app: &mut TextureCraftApp, ctx: &egui::Context) {
+@@ -1927,3 +1927,18 @@ fn toasts(app: &mut TextureCraftApp, ctx: &egui::Context) {
          action.run(app);
      }
  }
@@ -67,7 +67,7 @@ index f7aa6126..856db5f9 100644
 +        ctx: &egui::Context,
 +    ) -> Result<(), String> {
 +        self.render_state = Some(rs.clone());
-+        gpu::init(&rs, ctx, self.activity.clone()).map(|link| self.gpu = Some(link))
++        gpu::init(&rs, ctx, self.activity.clone(), self.device_lost.clone()).map(|link| self.gpu = Some(link))
 +    }
 +}
 diff --git a/crates/ui-egui/src/shelf_entry.rs b/crates/ui-egui/src/shelf_entry.rs
