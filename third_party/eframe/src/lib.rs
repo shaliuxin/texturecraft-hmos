@@ -218,13 +218,19 @@ pub use native::run::EframeWinitApplication;
     not(target_env = "ohos"),
     any(feature = "glow", feature = "wgpu_no_default_features")
 ))]
-pub use native::viewport_hooks::{ViewportHooks, ViewportWindowKey};
+pub use native::viewport_hooks::{NativeKeyToken, ViewportHooks, ViewportWindowKey};
 
 /// OHOS fallback: the full `ViewportHooks` trait lives in the winit-coupled `native`
 /// module (excluded on OHOS). `NativeOptions::viewport_hooks` still names it, so an
 /// empty object-safe trait placeholder keeps the public API compiling on OHOS.
 #[cfg(target_env = "ohos")]
 pub trait ViewportHooks: Send + Sync {}
+
+#[cfg(target_os = "windows")]
+#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+pub use egui_winit::{
+    WindowsClipboardOutput, WindowsClipboardPublication, WindowsClipboardPublisher,
+};
 
 #[cfg(all(
     not(any(target_arch = "wasm32", target_os = "ios")),

@@ -3,8 +3,13 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -f "$ROOT/scripts/dev.local.env" ]]; then source "$ROOT/scripts/dev.local.env"; fi
-# texturecraft 的界面 i18n catalog 从 crates/ui-egui/src/i18n/*.rs 的 TABLE 数组
-# 转成 TSV 后由 CRAFT_I18N_DIR 指向，编译期嵌入二进制。无此目录则 catalog 为空、UI 全英文。
+# 0.7.4 i18n 新机制：上游引擎不再自带翻译表，build.rs 经 craft-i18n-build 从
+# CRAFT_I18N_DIR（locales/<code>/{common,texturecraft}.tsv）编译期生成 catalog。
+# gen_i18n_tsv.py 把 craft-i18n 翻译（third_party/，版本钉在 craft-i18n.rev）与 HM
+# 数据驱动标签字典合并成上述 TSV。检出缺失时先自动克隆到 pin 版本；无 catalog 则 UI 全英文。
+if [[ ! -d "$ROOT/third_party/craft-i18n/locales" ]]; then
+  bash "$ROOT/scripts/fetch_craft_i18n.sh"
+fi
 if [[ -f "$ROOT/scripts/gen_i18n_tsv.py" ]]; then
   python3 "$ROOT/scripts/gen_i18n_tsv.py"
   export CRAFT_I18N_DIR="$ROOT"

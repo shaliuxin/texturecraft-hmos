@@ -1,161 +1,57 @@
 #!/usr/bin/env python3
-"""Convert i18n language module TABLE arrays to TSV catalog files for craft-i18n.
+"""Merge craft-i18n catalogs with HM's data-driven label translations.
 
-Parses Rust source character-by-character to handle multi-line string literals.
+Since TextureCraft 0.7.4 the engine no longer embeds translation tables: the
+upstream build.rs generates them with craft-i18n-build from CRAFT_I18N_DIR, a
+directory laid out as locales/<code>/{common,texturecraft}.tsv. This script
+assembles the app half of that layout for the nine HM locales:
+
+  locales/<code>/texturecraft.tsv  merged app catalog. On a (context, source)
+      collision the craft-i18n row wins (upstream authority), then HM's
+      data-driven label rows (materials/masks/brushes/alphas/environments),
+      then the previous HM rows (gap fill; re-running is idempotent).
+  locales/<code>/common.tsv        byte copy of the craft-i18n shared catalog.
+
+The craft-i18n checkout must sit at the revision pinned in craft-i18n.rev;
+run scripts/fetch_craft_i18n.sh to (re)create it under third_party/.
 """
 import os
+import shutil
 import sys
 
-I18N_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "texturecraft", "crates", "ui-egui", "src", "i18n")
-LOCALES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "locales")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+CI_DIR = os.path.join(ROOT, "third_party", "craft-i18n")
+LOCALES_DIR = os.path.join(ROOT, "locales")
 
-MODULES = {
-    "ar.rs": "ar",
-    "de.rs": "de",
-    "es.rs": "es",
-    "fr.rs": "fr",
-    "it.rs": "it",
-    "ja.rs": "ja",
-    "ko.rs": "ko",
-    "pt_br.rs": "pt-BR",
-    "zh_hans.rs": "zh-Hans",
+# HM locale folder name -> craft-i18n locale folder name (lowercase there).
+CI_LOCALES = {
+    "ar": "ar",
+    "de": "de",
+    "es": "es",
+    "fr": "fr",
+    "it": "it",
+    "ja": "ja",
+    "ko": "ko",
+    "pt-BR": "pt-br",
+    "zh-Hans": "zh-hans",
 }
 
-def extract_string_pairs(rs_text: str):
-    """Extract (source, translation) pairs from a Rust TABLE array.
-    
-    Uses a character-level state machine to handle multi-line string literals.
-    """
-    # Find "pub const TABLE" 
-    idx = rs_text.find("pub const TABLE")
-    if idx < 0:
-        return []
-    
-    # Find the first "[" after "="
-    eq_idx = rs_text.find("=", idx)
-    if eq_idx < 0:
-        return []
-    
-    # Find the opening "[" of the array
-    arr_start = rs_text.find("[", eq_idx)
-    if arr_start < 0:
-        return []
-    
-    # Now parse the array: [( "src", "tr" ), ( "src", "tr" ), ...]
-    i = arr_start + 1
-    pairs = []
-    
-    while i < len(rs_text):
-        # Skip whitespace and commas
-        while i < len(rs_text) and rs_text[i] in ' \t\n\r,':
-            i += 1
-        
-        if i >= len(rs_text) or rs_text[i] == ']':
-            break
-        
-        if rs_text[i] != '(':
-            # Skip unexpected character
-            i += 1
-            continue
-        
-        i += 1  # skip '('
-        
-        # Skip whitespace
-        while i < len(rs_text) and rs_text[i] in ' \t\n\r':
-            i += 1
-        
-        # Should be '""' or raw string
-        if i >= len(rs_text) or rs_text[i] != '"':
-            i += 1
-            continue
-        
-        # Parse first string literal
-        src, i = parse_rust_string(rs_text, i)
-        
-        # Skip to ','
-        while i < len(rs_text) and rs_text[i] != ',':
-            i += 1
-        i += 1  # skip ','
-        
-        # Skip whitespace
-        while i < len(rs_text) and rs_text[i] in ' \t\n\r':
-            i += 1
-        
-        # Parse second string literal
-        if i >= len(rs_text) or rs_text[i] != '"':
-            break
-        tr, i = parse_rust_string(rs_text, i)
-        
-        # Skip to ')'
-        while i < len(rs_text) and rs_text[i] != ')':
-            i += 1
-        
-        if src and tr:
-            pairs.append((src, tr))
-    
-    return pairs
+def read_catalog_rows(path):
+    """Read a catalog TSV into (context, source, translation) triples.
 
-def parse_rust_string(text, i):
-    """Parse a Rust string literal starting at position i (which is the opening quote).
-    
-    Returns (unescaped_string, new_position).
-    Handles: "normal", "escaped", r"raw", r#"raw"#, r##"raw"##
+    Skips comments and blank lines; keeps every data row verbatim (the \\t /
+    \\n / \\\\ escapes are part of the catalog format and stay as written).
     """
-    # Check for raw string
-    if i + 1 < len(text) and text[i + 1] == 'r':
-        # r"..." or r#"..."# or r##"..."##
-        j = i + 2
-        hashes = 0
-        while j < len(text) and text[j] == '#':
-            hashes += 1
-            j += 1
-        if j < len(text) and text[j] == '"':
-            j += 1  # skip opening quote
-            start = j
-            # Find closing "# (hashes + quote)
-            closing = '#' * hashes + '"'
-            end = text.find(closing, start)
-            if end < 0:
-                return "", i + 1
-            raw = text[start:end]
-            return raw, end + len(closing)
-    
-    # Normal string "..."
-    if text[i] != '"':
-        return "", i + 1
-    
-    i += 1  # skip opening quote
-    result = []
-    while i < len(text):
-        c = text[i]
-        if c == '\\':
-            if i + 1 < len(text):
-                nc = text[i + 1]
-                if nc == 'n':
-                    result.append('\n')
-                elif nc == 't':
-                    result.append('\t')
-                elif nc == '\\':
-                    result.append('\\')
-                elif nc == '"':
-                    result.append('"')
-                elif nc == 'r':
-                    result.append('\r')
-                elif nc == '0':
-                    result.append('\0')
-                else:
-                    result.append(nc)
-                i += 2
-            else:
-                i += 1
-        elif c == '"':
-            i += 1  # skip closing quote
-            return ''.join(result), i
-        else:
-            result.append(c)
-            i += 1
-    
-    return ''.join(result), i
+    rows = []
+    with open(path, "r", encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.lstrip("\t ").startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) == 3:
+                rows.append((fields[0], fields[1], fields[2]))
+    return rows
 
 def escape_tsv(s: str) -> str:
     """Escape for TSV: craft-i18n uses \\t and \\n."""
@@ -466,42 +362,54 @@ def data_pairs(code: str):
     return [(src, table[src]) for src in table if table.get(src) and table[src] != src]
 
 def main():
-    os.makedirs(LOCALES_DIR, exist_ok=True)
-    total = 0
-    for filename, code in MODULES.items():
-        rs_path = os.path.join(I18N_DIR, filename)
-        if not os.path.exists(rs_path):
-            print(f"  SKIP {filename} (not found at {rs_path})")
-            continue
-        with open(rs_path, 'r', encoding='utf-8') as f:
-            text = f.read()
-        pairs = extract_string_pairs(text)
-        if not pairs:
-            print(f"  WARN {filename}: 0 pairs parsed (file has {len(text)} chars)")
-            continue
-        # Append the data-driven labels (materials, masks, brushes, alphas,
-        # environments) that live in the engine crates, not the UI TABLEs.
-        # craft-i18n keys on the English source text, so a name that also appears
-        # in the UI TABLE (e.g. "Square", "Grunge", "Star") is a duplicate key;
-        # dedupe keeping the UI entry first (tr() looks up by source anyway).
-        data = data_pairs(code)
+    ci_locales = os.path.join(CI_DIR, "locales")
+    if not os.path.isdir(ci_locales):
+        print("ERROR: craft-i18n checkout missing: " + CI_DIR, file=sys.stderr)
+        print("Run scripts/fetch_craft_i18n.sh first.", file=sys.stderr)
+        return 1
+    # Snapshot the previous HM output before overwriting, so gap-fill rows
+    # survive re-runs (the merge is idempotent: craft-i18n rows always win).
+    prev_rows = {}
+    for code in CI_LOCALES:
+        path = os.path.join(LOCALES_DIR, code, "texturecraft.tsv")
+        prev_rows[code] = read_catalog_rows(path) if os.path.isfile(path) else []
+    grand = 0
+    for code, ci_code in CI_LOCALES.items():
+        ci_tex = os.path.join(ci_locales, ci_code, "texturecraft.tsv")
+        ci_com = os.path.join(ci_locales, ci_code, "common.tsv")
+        if not os.path.isfile(ci_tex) or not os.path.isfile(ci_com):
+            print(f"ERROR: craft-i18n has no catalogs for {ci_code}: {ci_tex}", file=sys.stderr)
+            return 1
+        # Merge priority on (context, source): craft-i18n rows (upstream
+        # authority) win, then HM's data-driven label rows, then the previous
+        # HM rows fill any remaining gap.
         seen = set()
-        all_pairs = []
-        for src, tr in list(pairs) + data:
-            key = src.casefold()
-            if key in seen:
-                continue
-            seen.add(key)
-            all_pairs.append((src, tr))
-        tsv_dir = os.path.join(LOCALES_DIR, code)
-        os.makedirs(tsv_dir, exist_ok=True)
-        tsv_path = os.path.join(tsv_dir, "texturecraft.tsv")
-        with open(tsv_path, 'w', encoding='utf-8') as f:
-            for src, tr in all_pairs:
-                f.write(f"\t{escape_tsv(src)}\t{escape_tsv(tr)}\n")
-        print(f"  {filename} -> {code}: {len(pairs)} UI + {len(data)} data entries")
-        total += len(all_pairs)
-    print(f"\nTotal: {total} entries in {len(MODULES)} locales")
+        merged = []
+        def take(rows):
+            for ctx, src, tr in rows:
+                key = (ctx, src)
+                if key not in seen:
+                    seen.add(key)
+                    merged.append((ctx, src, tr))
+        ci_rows = read_catalog_rows(ci_tex)
+        take(ci_rows)
+        dict_rows = [("", escape_tsv(src), escape_tsv(tr)) for src, tr in data_pairs(code)]
+        take(dict_rows)
+        take(prev_rows[code])
+        out_dir = os.path.join(LOCALES_DIR, code)
+        os.makedirs(out_dir, exist_ok=True)
+        with open(os.path.join(out_dir, "texturecraft.tsv"), "w", encoding="utf-8") as f:
+            f.write("# TextureCraft app catalog (HM merged): craft-i18n rows first,\n"
+                    "# then HM data-driven label rows, then previous HM rows (gap fill).\n"
+                    "# Columns: context<TAB>English source<TAB>translation.\n"
+                    "# Regenerate with: python3 scripts/gen_i18n_tsv.py\n")
+            for ctx, src, tr in merged:
+                f.write(f"{ctx}\t{src}\t{tr}\n")
+        shutil.copyfile(ci_com, os.path.join(out_dir, "common.tsv"))
+        print(f"  {code}: {len(merged)} rows (craft-i18n {len(ci_rows)} + dict {len(dict_rows)} + prev {len(prev_rows[code])} before dedupe)")
+        grand += len(merged)
+    print(f"\nTotal: {grand} app rows across {len(CI_LOCALES)} locales; common.tsv copied for each")
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

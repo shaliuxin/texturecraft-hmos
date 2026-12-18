@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-apply the OHOS gating patch to third_party/eframe (c455004 pristine).
+"""Re-apply the OHOS gating patch to third_party/eframe (c81dc560 pristine).
 
 The patch excludes eframe's winit-coupled `native` module on OHOS (the ArkTS+C++ NAPI
 host owns the event loop/window/viewport), leaving eframe with types + the App trait.
@@ -29,13 +29,14 @@ LIB_REPLACEMENTS = [
     (CFG_WASM + "\n" + CFG_FEAT + "\npub use native::run::EframeWinitApplication;",
      CFG_OHOS_GATE + "\n" + CFG_FEAT + "\npub use native::run::EframeWinitApplication;"),
     # R3: ViewportHooks re-export + OHOS placeholder trait
-    (CFG_WASM + "\n" + CFG_FEAT + "\npub use native::viewport_hooks::{ViewportHooks, ViewportWindowKey};",
+    # c81dc560 起导出行多了 NativeKeyToken（egui_winit 再导出，OHOS 编译面无引用，整行门控即可）
+    (CFG_WASM + "\n" + CFG_FEAT + "\npub use native::viewport_hooks::{NativeKeyToken, ViewportHooks, ViewportWindowKey};",
      "#[cfg(all(\n"
      "    not(target_arch = \"wasm32\"),\n"
      "    not(target_env = \"ohos\"),\n"
      "    any(feature = \"glow\", feature = \"wgpu_no_default_features\")\n"
      "))]\n"
-     "pub use native::viewport_hooks::{ViewportHooks, ViewportWindowKey};\n"
+     "pub use native::viewport_hooks::{NativeKeyToken, ViewportHooks, ViewportWindowKey};\n"
      "\n"
      "/// OHOS fallback: the full `ViewportHooks` trait lives in the winit-coupled `native`\n"
      "/// module (excluded on OHOS). `NativeOptions::viewport_hooks` still names it, so an\n"

@@ -8,12 +8,14 @@
 //! `raw_input_hook`/`logic`/`ui`。本适配层用 `_new_kittest` 造空壳 `CreationContext`/`Frame`
 //! （句柄皆 `Err(NotSupported)`、window 为 None），以 UFCS 驱动 trait 钩子，不跑 winit 事件
 //! 循环；3D GpuLink 经上游 OHOS 门控缝 `host_bind_gpu` 构建（`gpu::init` 是 `pub(crate)`，
-//! crate 外不可见）。
+//! crate 外不可见）。0.7.4 缝增 `host_replace_files`：文件对话框改为宿主 `Files` 服务架构
+//! （`craft::host::Files`），本 crate 的 `files::HmFiles` 桥接 ArkTS picker 替换默认服务。
 #![allow(clippy::needless_lifetimes)]
 mod appearance;
 mod bridge;
 mod display_color;
 mod file_open;
+mod files;
 mod form_factor;
 mod input;
 mod locale;
@@ -441,12 +443,13 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
     let mut app = TextureCraftApp::new(&cc, session);
     drop(cc);
 
-    // 文件对话框桥接：鸿蒙无原生窗口驱动 craft-dialogs 的原生路径，故登记一个 override，把每个
-    // 文件请求经 `bridge::request` 交给 ArkTS 的系统 picker（pickDocument 把选中文件复制进沙箱
-    // `.inbox` 后回传路径），使「文件 > 打开」等菜单可用。每帧末经 `drain_override` 排空队列
-    // （override 会阻塞等 picker 应答，与原生模态对话框同）。Save/Folder 首版安全降级为取消。
-    app.file_dialogs
-        .set_override(Some(Box::new(|req| bridge::file_dialog_answer(req))));
+    // 文件服务桥接（0.7.4 架构）：上游 `TextureCraftApp::ask_file` 经 `framework_host.files()`
+    // 取文件。鸿蒙无原生面板，构造后用一个 `HmFiles`（files.rs）替换宿主默认文件服务：Open/OpenMany
+    // 经 `bridge::request("open", …)` 交给 ArkTS 系统 picker（pickDocument 把选中文件复制进沙箱
+    // `.inbox` 后回传路径），使「文件 > 打开」等菜单可用。替换经上游 OHOS 缝
+    // `TextureCraftApp::host_replace_files`（`Host::with_files` 共享其余全部服务，只递增
+    // generation——全仓无人消费 Host 的 generation）。Folder/Save 首版安全降级为取消。
+    app.host_replace_files(std::sync::Arc::new(files::HmFiles::default()));
 
     // 界面语言：默认「跟随系统」（i18n::SYSTEM_LANGUAGE == ""，经 locale::install 写好的 LANG 解析）。
     // 优先用 config.language（ArkTS 的 getSystemLanguage），映射不到则用 config.system_locale
@@ -482,6 +485,13 @@ fn worker(config: Config, rx: mpsc::Receiver<Message>) {
     // 记录当前已注入的语言：上游 `fonts::update` 在语言切换时用 `set_fonts` 整体替换字体定义，会盖掉
     // 此注入；帧循环在检测到 `prefs.language` 变化后调用 `inject_cjk_fallback` 重新注入（见 Message::Frame）。
     let mut injected_language = app.ui.prefs.language.clone();
+    // 0.7.4：`Context::fonts()` 在首个完整 pass 后才有效（`fonts: Option<Fonts>` 由
+    // `begin_pass` 内的 `update_fonts_mut` 建好）。注入函数要读字体族清单，故先用一次
+    // 空输入探针 pass 提前建好 `Fonts`——此后启动注入经 `add_font` 入队即被
+    // `apply_font_changes_now_if_unused` 应用，首个真实帧（下方循环第一次 `editor_frame`）
+    // 绘制时 CJK 兜底已就位，与 0.7.3「首帧无缺字」行为一致。探针 pass 无 UI、无文本，
+    // 不产生可见画面；其 repaint 记账由后续真实帧的输入覆盖，无副作用。
+    let _ = ctx.run_ui(egui::RawInput::default(), |_ui| {});
     inject_cjk_fallback(&ctx, &injected_language);
 
     bridge::notify(0, "stage", "editor ready", &[]);
@@ -756,28 +766,27 @@ fn editor_frame(
         eframe::App::logic(app, ui.ctx(), &mut frame);
         eframe::App::ui(app, ui, &mut frame);
     });
-    // 排空文件对话框队列：`ui` 钩子里 `show_pending` 已经同步经 override 应答（阻塞等 ArkTS
-    // picker），此处再兜底排一次（通常已空），确保无残留队列。
-    app.file_dialogs.drain_override::<bridge::DialogWindow>();
     output
 }
 
 /// 把鸿蒙系统 CJK 字体以 `FontPriority::Lowest` 追加到所有字体族（best-effort）。
 ///
-/// 上游 `UiFonts::update()` 在语言切换时用 `ctx.set_fonts(defs)` **整体替换**字体定义，会把
+/// 上游 `UiFonts`（craft 字体栈）在语言切换时用 `ctx.set_fonts(defs)` **整体替换**字体定义，会把
 /// 此处的 `add_font` 注入（名为 `hmos-cjk-han`）一并清掉。宿主在每帧检测到 `prefs.language`
 /// 变化后重新注入，故此处按当前语言挑面并重读字节——语言变化罕见，~20MB 读盘只发生在切换那一刻，
-/// 而非每帧。稳态下语言不变、`fonts::update` 走早退分支，注入不被清，无需重复注入。
+/// 而非每帧。稳态下语言不变、字体栈走早退分支，注入不被清，无需重复注入。
+///
+/// 0.7.4 变更：上游 `theme::font_definitions()` 已删除（字体定义改由 craft 字体栈 `UiFonts`
+/// 管理，其 `definitions` 字段是 craft crate 内私有）。字体族清单改从 egui 上下文读回：
+/// `Context::fonts()` 在首个完整 pass（`run_ui` → `begin_pass` → `update_fonts_mut`）之后才
+/// 有效；启动注入点此前用一次空输入探针 pass 提前建好 `Fonts`（见调用点），故本函数两处调用
+/// 都能安全读回族清单。
 #[cfg(target_env = "ohos")]
 fn inject_cjk_fallback(ctx: &egui::Context, language: &str) {
     let Some(bytes) = locale::cjk_font_bytes(language) else {
         return;
     };
-    let families: Vec<egui::FontFamily> = texturecraft_ui_egui::theme::font_definitions()
-        .families
-        .keys()
-        .cloned()
-        .collect();
+    let families: Vec<egui::FontFamily> = ctx.fonts(|view| view.definitions().families.keys().cloned().collect());
     let count = families.len();
     ctx.add_font(egui::FontInsert {
         name: "hmos-cjk-han".to_owned(),

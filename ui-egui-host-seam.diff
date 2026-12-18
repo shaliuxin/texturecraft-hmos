@@ -1,64 +1,21 @@
-diff --git a/crates/ui-egui/src/brush_sheet.rs b/crates/ui-egui/src/brush_sheet.rs
-index fe9e0870..4f338ee3 100644
---- a/crates/ui-egui/src/brush_sheet.rs
-+++ b/crates/ui-egui/src/brush_sheet.rs
-@@ -247,9 +247,9 @@ fn brush_presets_popover(app: &mut TextureCraftApp, ui: &Ui, menu: Response) {
-             for preset in texturecraft_engine::paint::presets::PRESETS.iter() {
-                 if preset.category != category {
-                     category = preset.category;
--                    ui.label(caption(category));
-+                    ui.label(caption(tr(category)));
-                 }
--                if ui.selectable_label(false, preset.label).on_hover_text(tr("Use this brush (keeps its size)")).clicked() {
-+                if ui.selectable_label(false, tr(preset.label)).on_hover_text(tr("Use this brush (keeps its size)")).clicked() {
-                     app.run("brush.preset.apply", json!({"preset": preset.id}));
-                 }
-             }
-diff --git a/crates/ui-egui/src/file_dialogs.rs b/crates/ui-egui/src/file_dialogs.rs
-index 468b57fd..227ba3b2 100644
---- a/crates/ui-egui/src/file_dialogs.rs
-+++ b/crates/ui-egui/src/file_dialogs.rs
-@@ -7,7 +7,7 @@
- use std::panic::Location;
- use std::path::PathBuf;
- 
--pub use craft_dialogs::{Answer, FileDialog, Override, Request};
-+pub use craft_dialogs::{Answer, FileDialog, Kind, Override, Request};
- 
- use crate::TextureCraftApp;
- use crate::i18n::{tr, trf};
-@@ -122,6 +122,19 @@ impl FileDialogs {
-     pub fn show_pending(&mut self, frame: &eframe::Frame) {
-         self.dialogs.show_pending(Some(frame));
-     }
-+
-+    /// HarmonyOS has no native window to drive craft-dialogs' native path, so the host registers an
-+    /// [`set_override`](FileDialogs::set_override) that answers each request through the platform's
-+    /// file picker. This drains the queue with a throwaway window handle the override never reads
-+    /// (it only exists to satisfy `show_pending`'s `HasWindowHandle + HasDisplayHandle` bound). The
-+    /// handle is supplied by the host because this crate forbids `unsafe` (the Ohos handle build needs
-+    /// a dangling pointer).
-+    #[cfg(target_env = "ohos")]
-+    pub fn drain_override<W: raw_window_handle::HasWindowHandle + raw_window_handle::HasDisplayHandle>(
-+        &mut self,
-+    ) {
-+        self.dialogs.show_pending::<W>(None);
-+    }
- }
- 
- impl TextureCraftApp {
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index ab4d9f5f..5f5cb194 100644
+index e5dd3baf..0b54260d 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -1927,3 +1927,18 @@ fn toasts(app: &mut TextureCraftApp, ctx: &egui::Context) {
-         action.run(app);
+@@ -2128,3 +2128,28 @@ pub fn now_ms() -> f64 {
+         eframe::web::now_sec() * 1000.0
      }
  }
 +
-+/// OHOS 宿主缝（鸿蒙移植专用，本地改动）：`TextureCraftApp::new` 从 `cc.wgpu_render_state`
-+/// 建 GPU 视口链接（`gpu::init` 是 `pub(crate)`，crate 外不可见），而鸿蒙宿主直到 XComponent
-+/// attach 才有表面。此缝把 `new` 的那一步暴露给移植版宿主循环，每次 attach 重绑一次。
++/// HarmonyOS 宿主缝（鸿蒙移植专用，本地改动，记录于 texturecraft-hmos/ui-egui-host-seam.diff）。
++///
++/// `host_bind_gpu`：`TextureCraftApp::new` 从 `cc.wgpu_render_state` 建 GPU 视口链接，而鸿蒙宿主
++/// 直到 XComponent attach 才有表面；此缝把那一步暴露给移植版宿主循环，每次 attach 重绑一次。
++/// `gpu::init` 是 `pub(crate)`，crate 外不可见。
++///
++/// `host_replace_files`：0.7.4 起文件选择走宿主 `Files` 服务（桌面 `FileService` 弹原生面板）。
++/// 鸿蒙无原生面板，宿主循环用它自己的 `Files` 实现（桥接 ArkTS picker）替换；`Host::with_files`
++/// 共享其余全部服务（settings/jobs/commands/i18n），只递增 generation——无人消费 Host 的 generation。
 +#[cfg(target_env = "ohos")]
 +impl TextureCraftApp {
 +    pub fn host_bind_gpu(
@@ -67,18 +24,23 @@ index ab4d9f5f..5f5cb194 100644
 +        ctx: &egui::Context,
 +    ) -> Result<(), String> {
 +        self.render_state = Some(rs.clone());
-+        gpu::init(&rs, ctx, self.activity.clone(), self.device_lost.clone()).map(|link| self.gpu = Some(link))
++        gpu::init(&rs, ctx, &self.jobs, self.activity.clone(), self.device_lost.clone()).map(|link| self.gpu = Some(link))
++    }
++
++    pub fn host_replace_files(&mut self, files: std::sync::Arc<dyn craft::host::Files>) {
++        self.framework_host = std::sync::Arc::new(self.framework_host.with_files(files));
 +    }
 +}
 diff --git a/crates/ui-egui/src/shelf_entry.rs b/crates/ui-egui/src/shelf_entry.rs
-index 9c3f6f6c..f22b861d 100644
+index 24f7146c..b0e226a4 100644
 --- a/crates/ui-egui/src/shelf_entry.rs
 +++ b/crates/ui-egui/src/shelf_entry.rs
-@@ -143,14 +143,14 @@ impl ShelfEntry {
+@@ -181,14 +181,15 @@ impl ShelfEntry {
      /// The name under the tile, translated where the asset's name is
      pub(crate) fn label(&self) -> &str {
          match self {
 -            ShelfEntry::Material(material) => material.label,
++            // HM seam (0.7.3 parity): translate built-in asset names; user data (SavedBrush, Image) stays as-is
 +            ShelfEntry::Material(material) => tr(material.label),
              ShelfEntry::SavedBrush { name, .. } => name,
 -            ShelfEntry::SmartMask(mask) => mask.label,
@@ -94,23 +56,25 @@ index 9c3f6f6c..f22b861d 100644
              ShelfEntry::Image(name) => name,
          }
      }
-@@ -158,14 +158,14 @@ impl ShelfEntry {
-     /// Whether `filter` (lowercase) matches the asset's name, id or category, in English or translated
-     pub(crate) fn matches(&self, filter: &str) -> bool {
-         let texts: &[&str] = match self {
--            ShelfEntry::Material(material) => &[material.label, material.category, material.id],
-+            ShelfEntry::Material(material) => &[material.label, material.category, material.id, tr(material.label), tr(material.category)],
-             ShelfEntry::SavedBrush { .. } => &[self.label()],
--            ShelfEntry::SmartMask(mask) => &[mask.label, mask.id],
-+            ShelfEntry::SmartMask(mask) => &[mask.label, mask.id, tr(mask.label)],
-             ShelfEntry::Filter(filter) => &[filter.label, filter.group, filter.id, tr(filter.label), tr(filter.group)],
--            ShelfEntry::Brush(preset) => &[preset.label, preset.category, preset.id],
--            ShelfEntry::Alpha(alpha) => &[&alpha.label, alpha.category, &alpha.id],
-+            ShelfEntry::Brush(preset) => &[preset.label, preset.category, preset.id, tr(preset.label), tr(preset.category)],
-+            ShelfEntry::Alpha(alpha) => &[&alpha.label, alpha.category, &alpha.id, tr(alpha.label.as_str()), tr(alpha.category)],
-             ShelfEntry::Procedural(kind) => &[kind.label(), tr(kind.label())],
--            ShelfEntry::Environment(name) => &[name],
-+            ShelfEntry::Environment(name) => &[name, tr(name)],
-             ShelfEntry::Image(name) => &[name],
+@@ -202,13 +203,16 @@ impl ShelfEntry {
+     /// The name under the tile, and the other names the search also matches (id, category, English and translated names) joined by spaces
+     pub(crate) fn search_texts(&self) -> (String, String) {
+         let names: Vec<&str> = match self {
+-            ShelfEntry::Material(material) => vec![material.category, material.id],
+-            ShelfEntry::SmartMask(mask) => vec![mask.id],
++            // HM seam (0.7.3 parity): keep English originals and translated categories searchable;
++            // the translated label itself is already searched as the tuple's first element (label())
++            ShelfEntry::Material(material) => vec![material.label, material.category, material.id, tr(material.category)],
++            ShelfEntry::SmartMask(mask) => vec![mask.label, mask.id],
+             ShelfEntry::Filter(filter) => vec![filter.label, filter.group, filter.id, tr(filter.group)],
+-            ShelfEntry::Brush(preset) => vec![preset.category, preset.id],
+-            ShelfEntry::Alpha(alpha) => vec![alpha.category, &alpha.id],
++            ShelfEntry::Brush(preset) => vec![preset.label, preset.category, preset.id, tr(preset.category)],
++            ShelfEntry::Alpha(alpha) => vec![alpha.label.as_str(), alpha.category, alpha.id.as_str(), tr(alpha.category)],
+             ShelfEntry::Procedural(kind) => vec![kind.label()],
+-            ShelfEntry::SavedBrush { .. } | ShelfEntry::Environment(_) | ShelfEntry::Image(_) => Vec::new(),
++            ShelfEntry::Environment(name) => vec![name],
++            ShelfEntry::SavedBrush { .. } | ShelfEntry::Image(_) => Vec::new(),
          };
-         crate::shelf::matches(filter, texts)
+         (self.label().to_owned(), names.join(" "))
+     }
