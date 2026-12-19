@@ -275,6 +275,65 @@ ZH = {
     "Export color spaces": "导出色彩空间",
 }
 
+# ---------------------------------------------------------------------------
+# Framework dialog family (craft-libs crates/ui-panels/src/dialog/words.rs,
+# DialogWords): the runtime's prompts, the unsaved-changes question, the
+# recovery dialog, the job-progress window and the full-window parts. These
+# words reach the screen through the framework's host, not the app's tr() path.
+# The upstream zh-hans catalogs carry none of these rows, so every one of them
+# fell back to English — which renders garbled on OHOS, where the English
+# fallback cannot draw. Keys are the English source texts verbatim (the catalog
+# lookup matches them exactly); template keys keep their {name}-style
+# placeholders, as keeps_placeholders requires.
+# ---------------------------------------------------------------------------
+DIALOG_ZH = {
+    # Prompt family.
+    "Delete {name}?": "删除“{name}”？",
+    "Delete {things}? {names}": "删除{things}？{names}",
+    "Damaged file": "文件已损坏",
+    "“{name}” has damaged data. Open it anyway?": "“{name}”的数据已损坏。仍要打开吗？",
+    "Open Anyway": "仍然打开",
+    "File changed": "文件已更改",
+    "“{name}” was changed by another app after it was opened or saved here.":
+        "“{name}”在打开或保存后被其他应用更改。",
+    "Replace it with this document, or cancel and use Save As to keep both.":
+        "用当前文档替换它，或取消并另存为以同时保留两者。",
+    "Replace file": "替换文件",
+    "“{name}” already exists. Replace it?": "“{name}”已存在。要替换吗？",
+    "The name in the save dialog was “{answered}”.": "保存对话框中的名称是“{answered}”。",
+    "Delete mask": "删除遮罩",
+    "Apply the mask to the layer before removing it?": "移除前要先将遮罩应用到图层吗？",
+    "Delete vector mask": "删除矢量遮罩",
+    "Delete the vector mask?": "删除矢量遮罩？",
+    "Confirm": "确认",
+    # Unsaved-changes question.
+    "Do you want to save the changes you made to “{name}” before closing?":
+        "关闭前要保存对“{name}”所做的更改吗？",
+    "Do you want to save the changes you made to “{name}” before quitting?":
+        "退出前要保存对“{name}”所做的更改吗？",
+    "Revert “{name}” to the last saved version? Your changes will be lost.":
+        "要将“{name}”恢复到上次保存的版本吗？你的更改将丢失。",
+    "Apply to All": "全部应用",
+    # Recovery dialog.
+    "Recover Unsaved Work": "恢复未保存的工作",
+    "“{name}” has unsaved changes from an earlier run, autosaved {age}.":
+        "“{name}”有来自上次运行的未保存更改，自动保存于{age}。",
+    "Password-protected": "受密码保护",
+    "Not Now": "暂不",
+    # Job progress window.
+    "Continue in Background": "在后台继续",
+    # Full-window parts.
+    "Updating preview": "正在更新预览",
+    "Preview failed: {error}": "预览失败：{error}",
+    "Preview unavailable": "预览不可用",
+}
+
+# The count words' plural forms (@plural rows), English "one|other" -> the
+# translation's forms. zh-Hans has a single form for every count.
+DIALOG_ZH_PLURAL = {
+    "{n} session has unsaved changes:|{n} sessions have unsaved changes:": "{n} 个会话有未保存的更改：",
+}
+
 # Shared groupings the non-Chinese locales translate; per-asset names fall back
 # to the English source. Keys are the English category/environment names.
 OTHER = {
@@ -393,6 +452,10 @@ def main():
                     merged.append((ctx, src, tr))
         ci_rows = read_catalog_rows(ci_tex)
         take(ci_rows)
+        dialog_rows = [("", escape_tsv(src), escape_tsv(tr)) for src, tr in DIALOG_ZH.items()] if code == "zh-Hans" else []
+        plural_rows = [("@plural", escape_tsv(src), escape_tsv(tr)) for src, tr in DIALOG_ZH_PLURAL.items()] if code == "zh-Hans" else []
+        take(dialog_rows)
+        take(plural_rows)
         dict_rows = [("", escape_tsv(src), escape_tsv(tr)) for src, tr in data_pairs(code)]
         take(dict_rows)
         take(prev_rows[code])
@@ -406,7 +469,7 @@ def main():
             for ctx, src, tr in merged:
                 f.write(f"{ctx}\t{src}\t{tr}\n")
         shutil.copyfile(ci_com, os.path.join(out_dir, "common.tsv"))
-        print(f"  {code}: {len(merged)} rows (craft-i18n {len(ci_rows)} + dict {len(dict_rows)} + prev {len(prev_rows[code])} before dedupe)")
+        print(f"  {code}: {len(merged)} rows (craft-i18n {len(ci_rows)} + dialog {len(dialog_rows)} + plural {len(plural_rows)} + dict {len(dict_rows)} + prev {len(prev_rows[code])} before dedupe)")
         grand += len(merged)
     print(f"\nTotal: {grand} app rows across {len(CI_LOCALES)} locales; common.tsv copied for each")
     return 0

@@ -1,0 +1,123 @@
+diff --git a/crates/ui-egui/src/framework.rs b/crates/ui-egui/src/framework.rs
+index 44499007..0eb654ce 100644
+--- a/crates/ui-egui/src/framework.rs
++++ b/crates/ui-egui/src/framework.rs
+@@ -110,14 +110,28 @@ pub fn install_headless(ctx: &egui::Context) {
+ }
+ 
+ /// Who TextureCraft is to the framework's dialogs (the update dialogs show its name and icon).
++/// The catalogs ride along: the framework's dialogs read their words from the host, and a host
++/// without them shows English for every library word, which renders garbled where the English
++/// fallback cannot.
+ pub(crate) fn host() -> Arc<Host> {
+     Arc::new(
+         Host::builder(AppInfo { id: "texturecraft", name: "TextureCraft", version: texturecraft_engine::VERSION })
+             .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.texturecraft.png"))
++            .i18n(crate::i18n::shared())
+             .build(),
+     )
+ }
+ 
++/// A copy of the framework's host in the app's current interface language, when the two differ:
++/// the host's language is fixed where it is built, while the app's can change while it runs (its
++/// language picker), and the framework's dialogs read their words from the host.
++pub(crate) fn sync_host_lang(host: &Host) -> Option<Host> {
++    match crate::i18n::lang_of(crate::i18n::current().code) {
++        Some(lang) if host.lang() != lang => Some(host.with_lang(lang)),
++        _ => None,
++    }
++}
++
+ impl TextureCraftApp {
+     /// The framework's part of `App::raw_input_hook`, once per frame before the first pass: takes what the runtime
+     /// gathered since the last frame and gives the coming passes the root values and the commands.
+diff --git a/crates/ui-egui/src/i18n.rs b/crates/ui-egui/src/i18n.rs
+index ce53e9bf..dbf460a6 100644
+--- a/crates/ui-egui/src/i18n.rs
++++ b/crates/ui-egui/src/i18n.rs
+@@ -3,17 +3,17 @@
+ 
+ use std::cell::Cell;
+ use std::fmt::Display;
+-use std::sync::{LazyLock, OnceLock};
++use std::sync::{Arc, LazyLock, OnceLock};
+ 
+ include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
+ 
+-static I18N: LazyLock<craft::i18n::I18n> = LazyLock::new(|| {
++static I18N: LazyLock<Arc<craft::i18n::I18n>> = LazyLock::new(|| {
+     let offered: Vec<_> = LANGUAGES.iter().map(|l| l.code).collect();
+     let (i18n, problems) = craft::i18n::I18n::new(CRAFT_I18N, &offered);
+     for problem in problems {
+         log::warn!("translation catalog: {problem}");
+     }
+-    i18n
++    Arc::new(i18n)
+ });
+ 
+ static SHARED_LANGUAGES: OnceLock<[craft::i18n::Lang; COUNT]> = OnceLock::new();
+@@ -28,6 +28,19 @@ pub fn available(code: &str) -> bool {
+     I18N.from_code(code).is_some()
+ }
+ 
++/// The shared catalogs, as the handle the framework's host carries: a [`craft::host::Host`] built
++/// without them shows English for every library word (the dialog family, the recovery dialog, the
++/// job progress), which renders garbled where the English fallback cannot; with them the words
++/// resolve through the catalogs like every other string of the app.
++pub fn shared() -> Arc<craft::i18n::I18n> {
++    Arc::clone(&I18N)
++}
++
++/// The catalogs' language handle for a BCP 47 code, when this build embeds that language.
++pub fn lang_of(code: &str) -> Option<craft::i18n::Lang> {
++    I18N.from_code(code)
++}
++
+ pub struct Language {
+     /// BCP 47 code ("en", "pt-BR", "zh-Hans").
+     pub code: &'static str,
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index e5dd3baf..1bea2281 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -1860,6 +1860,11 @@ impl eframe::App for TextureCraftApp {
+             autosave_notice::poll(self);
+         }
+         i18n::set_language(&self.ui.prefs.language);
++        // The framework's dialogs read their words from the host, whose language is fixed where the
++        // host is built: keep it in step with the app's language while the app runs.
++        if let Some(host) = crate::framework::sync_host_lang(&self.framework_host) {
++            self.framework_host = std::sync::Arc::new(host);
++        }
+         #[cfg(target_arch = "wasm32")]
+         {
+             self.bindings.sync_captured();
+@@ -2128,3 +2133,28 @@ pub fn now_ms() -> f64 {
+         eframe::web::now_sec() * 1000.0
+     }
+ }
++
++/// HarmonyOS 宿主缝（鸿蒙移植专用，本地改动，记录于 texturecraft-hmos/ui-egui-host-seam.diff）。
++///
++/// `host_bind_gpu`：`TextureCraftApp::new` 从 `cc.wgpu_render_state` 建 GPU 视口链接，而鸿蒙宿主
++/// 直到 XComponent attach 才有表面；此缝把那一步暴露给移植版宿主循环，每次 attach 重绑一次。
++/// `gpu::init` 是 `pub(crate)`，crate 外不可见。
++///
++/// `host_replace_files`：0.7.4 起文件选择走宿主 `Files` 服务（桌面 `FileService` 弹原生面板）。
++/// 鸿蒙无原生面板，宿主循环用它自己的 `Files` 实现（桥接 ArkTS picker）替换；`Host::with_files`
++/// 共享其余全部服务（settings/jobs/commands/i18n），只递增 generation——无人消费 Host 的 generation。
++#[cfg(target_env = "ohos")]
++impl TextureCraftApp {
++    pub fn host_bind_gpu(
++        &mut self,
++        rs: eframe::egui_wgpu::RenderState,
++        ctx: &egui::Context,
++    ) -> Result<(), String> {
++        self.render_state = Some(rs.clone());
++        gpu::init(&rs, ctx, &self.jobs, self.activity.clone(), self.device_lost.clone()).map(|link| self.gpu = Some(link))
++    }
++
++    pub fn host_replace_files(&mut self, files: std::sync::Arc<dyn craft::host::Files>) {
++        self.framework_host = std::sync::Arc::new(self.framework_host.with_files(files));
++    }
++}

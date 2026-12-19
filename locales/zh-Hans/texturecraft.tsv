@@ -897,6 +897,35 @@
 	{n} control points. Click the mesh (or the 2D view) to add points and drag them to adjust; click the first point to close the path. Enter paints it with the brush (a closed, filled path fills its inside), Esc cancels.	{n} 个控制点。单击网格（或 2D 视图）添加控制点，拖动可调整；单击第一个点可闭合路径。按 Enter 用笔刷绘制路径（闭合且填充的路径会填充内部），按 Esc 取消。
 	{n} items share a shortcut; the first one listed wins.	{n} 个项目共用一个快捷键；列表中第一个生效。
 	{pattern} (scale {scale}, seed {seed})	{pattern}（缩放 {scale}，种子 {seed}）
+	Delete {name}?	删除“{name}”？
+	Delete {things}? {names}	删除{things}？{names}
+	Damaged file	文件已损坏
+	“{name}” has damaged data. Open it anyway?	“{name}”的数据已损坏。仍要打开吗？
+	Open Anyway	仍然打开
+	File changed	文件已更改
+	“{name}” was changed by another app after it was opened or saved here.	“{name}”在打开或保存后被其他应用更改。
+	Replace it with this document, or cancel and use Save As to keep both.	用当前文档替换它，或取消并另存为以同时保留两者。
+	Replace file	替换文件
+	“{name}” already exists. Replace it?	“{name}”已存在。要替换吗？
+	The name in the save dialog was “{answered}”.	保存对话框中的名称是“{answered}”。
+	Delete mask	删除遮罩
+	Apply the mask to the layer before removing it?	移除前要先将遮罩应用到图层吗？
+	Delete vector mask	删除矢量遮罩
+	Delete the vector mask?	删除矢量遮罩？
+	Confirm	确认
+	Do you want to save the changes you made to “{name}” before closing?	关闭前要保存对“{name}”所做的更改吗？
+	Do you want to save the changes you made to “{name}” before quitting?	退出前要保存对“{name}”所做的更改吗？
+	Revert “{name}” to the last saved version? Your changes will be lost.	要将“{name}”恢复到上次保存的版本吗？你的更改将丢失。
+	Apply to All	全部应用
+	Recover Unsaved Work	恢复未保存的工作
+	“{name}” has unsaved changes from an earlier run, autosaved {age}.	“{name}”有来自上次运行的未保存更改，自动保存于{age}。
+	Password-protected	受密码保护
+	Not Now	暂不
+	Continue in Background	在后台继续
+	Updating preview	正在更新预览
+	Preview failed: {error}	预览失败：{error}
+	Preview unavailable	预览不可用
+@plural	{n} session has unsaved changes:|{n} sessions have unsaved changes:	{n} 个会话有未保存的更改：
 	Metal	金属
 	Wood	木材
 	Stone & Masonry	石材与砌体
