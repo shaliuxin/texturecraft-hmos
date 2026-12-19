@@ -26,10 +26,19 @@ export PATH="$DEVECO/jbr/bin:$DEVECO/tools/node:$DEVECO/tools/hvigor/bin:$PATH"
 
 echo "--- [1/4] cargo build ---"
 cd "$ROOT/native/rust" || exit 1
-export CC_aarch64_unknown_linux_ohos="$SDKLLVM/clang.exe"
-export AR_aarch64_unknown_linux_ohos="$SDKLLVM/llvm-ar.exe"
-export CC_x86_64_unknown_linux_ohos="$SDKLLVM/clang.exe"
-export AR_x86_64_unknown_linux_ohos="$SDKLLVM/llvm-ar.exe"
+# cc-rs 是原生 Windows 进程：不认 MSYS 的 /c/... 路径，且按空格拆参数。
+# 与 build_native.sh 对齐：用无空格 junction C:\ohosnative（缺失时 PowerShell 创建）。
+if [[ -d /c/ohosnative/llvm ]]; then
+  SDKLLVM_WIN="C:/ohosnative/llvm/bin"
+else
+  win_sdk="$(cygpath -w "$DEVECO/sdk/default/openharmony/native" 2>/dev/null || printf '%s' "$DEVECO/sdk/default/openharmony/native")"
+  powershell -NoProfile -Command "New-Item -ItemType Junction -Path 'C:\\ohosnative' -Target '$win_sdk' | Out-Null"
+  SDKLLVM_WIN="C:/ohosnative/llvm/bin"
+fi
+export CC_aarch64_unknown_linux_ohos="$SDKLLVM_WIN/clang.exe"
+export AR_aarch64_unknown_linux_ohos="$SDKLLVM_WIN/llvm-ar.exe"
+export CC_x86_64_unknown_linux_ohos="$SDKLLVM_WIN/clang.exe"
+export AR_x86_64_unknown_linux_ohos="$SDKLLVM_WIN/llvm-ar.exe"
 # 万一有传递依赖的 C 语言 cc-crate（如 wgpu-hal 的 C 绑定），交叉编译走 CXX。
 # 鸿蒙 clang++ 的真身是 clang++.exe；包装脚本 *-clang++ 只是给它加上
 #  -target aarch64-linux-ohos --sysroot=<native>/sysroot -D__MUSL__；这些标志放进 CXXFLAGS。
@@ -38,8 +47,8 @@ export AR_x86_64_unknown_linux_ohos="$SDKLLVM/llvm-ar.exe"
 # 关键：clang++.exe 是原生 Windows 可执行文件，不认 MSYS 的 /c/... 路径，
 # 必须用原生 Windows 反斜杠路径 C:\ohossysroot。
 OHOS_SYSROOT="${OHOS_SYSROOT:-C:\\ohossysroot}"
-export CXX_aarch64_unknown_linux_ohos="$SDKLLVM/clang++.exe"
-export CXX_x86_64_unknown_linux_ohos="$SDKLLVM/clang++.exe"
+export CXX_aarch64_unknown_linux_ohos="$SDKLLVM_WIN/clang++.exe"
+export CXX_x86_64_unknown_linux_ohos="$SDKLLVM_WIN/clang++.exe"
 export CXXFLAGS_aarch64_unknown_linux_ohos="-target aarch64-linux-ohos --sysroot=$OHOS_SYSROOT -D__MUSL__"
 export CXXFLAGS_x86_64_unknown_linux_ohos="-target x86_64-linux-ohos --sysroot=$OHOS_SYSROOT -D__MUSL__"
 # i18n catalog（与 build_native.sh 一致）：不设置 CRAFT_I18N_DIR 则 catalog 为空、UI 全英文，

@@ -394,6 +394,13 @@ fn language_code(tag: &str) -> Option<&'static str> {
 fn worker(config: Config, rx: mpsc::Receiver<Message>) {
     bridge::notify(0, "stage", "Rust worker entered", &[]);
     let ctx = egui::Context::default();
+    // 0.7.4 修复（真机触摸回归根因）：上游 0.7.4 把菜单/搜索框/滑块/停靠等全部交互组件改走
+    // craft 运行时的 part/press 体系，而该运行时是一个 egui Plugin，必须在首个 pass 之前显式
+    // install（crates/ui-egui/src/framework.rs 的 `install`/`install_headless`）。0.7.3 的菜单栏
+    // 还是原生 egui `ui.menu_button`、不依赖运行时，所以旧版宿主没装也能用；0.7.4 不装则所有
+    // 运行时组件「能画不能点」。OHOS 无 OS 窗口管理，走 headless 缝（NoWindows、Windowing::None，
+    // 与宿主未装时 `windowing()` 的默认值一致，不改变文件服务 held 语义）。
+    texturecraft_ui_egui::framework::install_headless(&ctx);
     let form = form_factor::Form::new(&config.device_type, config.width_vp);
     bridge::notify(
         0,
@@ -761,6 +768,9 @@ fn editor_frame(
     // 空壳：两个钩子只把它当文件对话框/文件面板的父句柄传递，鸿蒙上这两条路分别走 override
     // 与优雅降级，不会读取句柄（皆 `Err(NotSupported)`）。
     eframe::App::raw_input_hook(app, ctx, &mut raw);
+    // 0.7.4：craft 字体栈可能在本帧 pass 内用 set_fonts 整体替换字体定义、清掉 CJK 注入；
+    // 每帧开头做覆盖率自检、按需补注入（稳态一次 map 查找即早退，零副作用）。
+    inject_cjk_fallback(ctx, &app.ui.prefs.language);
     let mut frame = eframe::Frame::_new_kittest();
     let output = ctx.run_ui(raw, |ui| {
         eframe::App::logic(app, ui.ctx(), &mut frame);
@@ -769,28 +779,42 @@ fn editor_frame(
     output
 }
 
+/// 注入字体面在 egui `font_data` 里的名字（覆盖率自检的判据）。
+#[cfg(target_env = "ohos")]
+const CJK_FONT_NAME: &str = "hmos-cjk-han";
+
 /// 把鸿蒙系统 CJK 字体以 `FontPriority::Lowest` 追加到所有字体族（best-effort）。
 ///
-/// 上游 `UiFonts`（craft 字体栈）在语言切换时用 `ctx.set_fonts(defs)` **整体替换**字体定义，会把
-/// 此处的 `add_font` 注入（名为 `hmos-cjk-han`）一并清掉。宿主在每帧检测到 `prefs.language`
-/// 变化后重新注入，故此处按当前语言挑面并重读字节——语言变化罕见，~20MB 读盘只发生在切换那一刻，
-/// 而非每帧。稳态下语言不变、字体栈走早退分支，注入不被清，无需重复注入。
+/// **0.7.4 真机教训（2026-12-18，HPR-W72）**：0.7.4 起 craft 字体栈（`UiFonts`/on-demand loader）
+/// 会在任意时刻用 `ctx.set_fonts(defs)` **整体替换**字体定义（语言切换、按需加载落地、族清单变化），
+/// 把宿主 `add_font` 注入一并清掉；0.7.3「语言不变即稳态、注入不被清」的假设不再成立。真机表现为
+/// 全部中文标签渲染为空白（菜单标题、模式标签、货架材质名全「消失」，拉丁字符正常）——不是菜单没画，
+/// 是中文标题画成了缺字形的空白。
+///
+/// 故本函数改为**每帧覆盖率自检、按需补注入**：`font_data` 里仍有 `CJK_FONT_NAME` 即早退（稳态
+/// 成本一次 BTreeMap 查找）；被清掉（或启动时族清单尚空）则用缓存字节重新注入。字节按语言泄漏一次
+/// 成 `'static`（`FontData::from_static` 克隆只拷 Arc），不再每帧读盘或复制 ~20MB。
 ///
 /// 0.7.4 变更：上游 `theme::font_definitions()` 已删除（字体定义改由 craft 字体栈 `UiFonts`
 /// 管理，其 `definitions` 字段是 craft crate 内私有）。字体族清单改从 egui 上下文读回：
 /// `Context::fonts()` 在首个完整 pass（`run_ui` → `begin_pass` → `update_fonts_mut`）之后才
-/// 有效；启动注入点此前用一次空输入探针 pass 提前建好 `Fonts`（见调用点），故本函数两处调用
+/// 有效；启动注入点此前用一次空输入探针 pass 提前建好 `Fonts`（见调用点），故本函数各处调用
 /// 都能安全读回族清单。
 #[cfg(target_env = "ohos")]
 fn inject_cjk_fallback(ctx: &egui::Context, language: &str) {
-    let Some(bytes) = locale::cjk_font_bytes(language) else {
+    // 覆盖率自检：注入面仍在定义里即早退。被 craft 的 set_fonts 整体替换清掉时这里补注入。
+    let present = ctx.fonts(|view| view.definitions().font_data.contains_key(CJK_FONT_NAME));
+    if present {
+        return;
+    }
+    let Some(bytes) = cjk_bytes_cached(language) else {
         return;
     };
     let families: Vec<egui::FontFamily> = ctx.fonts(|view| view.definitions().families.keys().cloned().collect());
     let count = families.len();
     ctx.add_font(egui::FontInsert {
-        name: "hmos-cjk-han".to_owned(),
-        data: egui::FontData::from_owned(bytes),
+        name: CJK_FONT_NAME.to_owned(),
+        data: egui::FontData::from_static(bytes),
         families: families
             .into_iter()
             .map(|family| egui::InsertFontFamily {
@@ -799,7 +823,24 @@ fn inject_cjk_fallback(ctx: &egui::Context, language: &str) {
             })
             .collect(),
     });
-    log::info!("[tc] CJK fallback injected into {count} families for language {language:?}");
+    log::info!("[tc] CJK fallback re-asserted into {count} families for language {language:?}");
+}
+
+/// 字体面字节缓存：每语言泄漏一次成 `'static`（~20MB/语言，语言切换罕见），
+/// `FontData::from_static` 克隆只拷 Arc，补注入不再读盘或复制字节。
+#[cfg(target_env = "ohos")]
+fn cjk_bytes_cached(language: &str) -> Option<&'static [u8]> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, &'static [u8]>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut cache = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(bytes) = cache.get(language) {
+        return Some(bytes);
+    }
+    let bytes = locale::cjk_font_bytes(language)?;
+    let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+    cache.insert(language.to_owned(), leaked);
+    Some(leaked)
 }
 
 #[cfg(target_env = "ohos")]

@@ -1320,3 +1320,37 @@
 	Medium	中
 	Large	大
 	List	列表
+	New Project	新建项目
+	Open Sample Project	打开示例项目
+	Save As Template	另存为模板
+	Save and Reduce File Size	保存并缩减文件大小
+	Save As Copy	另存为副本
+	Remove Unused Resources	移除未使用的资源
+	Import Resources	导入资源
+	Project Configuration	项目配置
+	Reimport Mesh	重新导入网格
+	Baking Log	烘焙日志
+	Renderer Settings	渲染器设置
+	Texture Set List	纹理集列表
+	Docks	停靠面板
+	Painting Mode	绘制模式
+	Rendering Mode	渲染模式
+	Baking Mode	烘焙模式
+	Display Material	显示材质
+	Display Next Channel	显示下一个通道
+	Display Previous Channel	显示上一个通道
+	Display Next Mesh Map	显示下一个网格贴图
+	Display Previous Mesh Map	显示上一个网格贴图
+	Show Entire Mesh/Path	显示完整网格/路径
+	Enable Quick Mask	启用快速蒙版
+	Edit Quick Mask	编辑快速蒙版
+	Invert Quick Mask	反转快速蒙版
+	Release Notes	发行说明
+	Documentation	文档
+	Shortcuts List	快捷键列表
+	Report a Bug	反馈问题
+	Show Log	显示日志
+	Export Log	导出日志
+	Include all	全部包含
+	Open output directory	打开输出目录
+	Reset to default	恢复默认
