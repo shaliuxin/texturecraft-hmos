@@ -1187,6 +1187,9 @@
 	Material color space default	材质色彩空间默认值
 	The color space of material inputs that do not state one	未声明色彩空间的材质输入所用的色彩空间
 	Export color spaces	导出色彩空间
+	the material import stopped	材料导入进程已停止
+	the MaterialCraft cook stopped	MaterialCraft 烘焙进程已停止
+	GPU stroke readback failed: {message}	GPU 笔画回读失败：{message}
 	Adjustments	调整
 	Alpha	Alpha
 	Always	始终

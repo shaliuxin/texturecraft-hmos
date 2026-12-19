@@ -77,9 +77,18 @@ index ce53e9bf..dbf460a6 100644
      /// BCP 47 code ("en", "pt-BR", "zh-Hans").
      pub code: &'static str,
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index e5dd3baf..1bea2281 100644
+index e5dd3baf..74b8ba03 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
+@@ -1144,7 +1144,7 @@ impl TextureCraftApp {
+                 #[cfg(not(target_arch = "wasm32"))]
+                 Taken::Done(LinkResult::Import(_)) => {}
+                 Taken::Lost => {
+-                    done.push((c.layer, c.values.clone(), false, Err(texturecraft_engine::EngineError::Other("the MaterialCraft cook stopped".into()))));
++                    done.push((c.layer, c.values.clone(), false, Err(texturecraft_engine::EngineError::Other(i18n::tr("the MaterialCraft cook stopped").into()))));
+                 }
+             }
+         }
 @@ -1860,6 +1860,11 @@ impl eframe::App for TextureCraftApp {
              autosave_notice::poll(self);
          }
@@ -121,3 +130,29 @@ index e5dd3baf..1bea2281 100644
 +        self.framework_host = std::sync::Arc::new(self.framework_host.with_files(files));
 +    }
 +}
+diff --git a/crates/ui-egui/src/link_import.rs b/crates/ui-egui/src/link_import.rs
+index 2476d7e2..d4ef64c6 100644
+--- a/crates/ui-egui/src/link_import.rs
++++ b/crates/ui-egui/src/link_import.rs
+@@ -92,7 +92,7 @@ impl TextureCraftApp {
+                 }
+                 Taken::Done(LinkResult::Import(result)) => result,
+                 // The import key only ever delivers an import result
+-                Taken::Done(LinkResult::Cook(_)) | Taken::Lost => Err(texturecraft_engine::EngineError::Other("the material import stopped".into())),
++                Taken::Done(LinkResult::Cook(_)) | Taken::Lost => Err(texturecraft_engine::EngineError::Other(crate::i18n::tr("the material import stopped").into())),
+             };
+ 
+             match result.and_then(|(package, source_ext, cooked)| {
+diff --git a/crates/ui-egui/src/paint_release.rs b/crates/ui-egui/src/paint_release.rs
+index d183083f..f617c9ba 100644
+--- a/crates/ui-egui/src/paint_release.rs
++++ b/crates/ui-egui/src/paint_release.rs
+@@ -394,7 +394,7 @@ impl TextureCraftApp {
+             Ok(paint) => self.session.finish_paint_release(paint),
+             Err(message) => {
+                 self.session.cancel_stroke();
+-                Err(texturecraft_engine::EngineError::Other(format!("GPU stroke readback failed: {message}")))
++                Err(texturecraft_engine::EngineError::Other(crate::i18n::trf("GPU stroke readback failed: {message}", &[("message", &message)])))
+             }
+         };
+         if texturecraft_engine::log::gpu_diagnostics_enabled() {

@@ -273,6 +273,14 @@ ZH = {
     "The color space of material inputs that do not state one":
         "未声明色彩空间的材质输入所用的色彩空间",
     "Export color spaces": "导出色彩空间",
+    # Worker-stopped fault toasts (HM port, 2026-12-19): the three raw-English
+    # EngineError::Other sites in link_import.rs / lib.rs / paint_release.rs are
+    # now wrapped with tr()/trf() like their already-translated siblings ("The
+    # bake worker stopped" → 烘焙进程已停止). The upstream craft-i18n catalogs
+    # carry none of these keys, so zh-Hans needs these rows or tr() falls back.
+    "the material import stopped": "材料导入进程已停止",
+    "the MaterialCraft cook stopped": "MaterialCraft 烘焙进程已停止",
+    "GPU stroke readback failed: {message}": "GPU 笔画回读失败：{message}",
 }
 
 # ---------------------------------------------------------------------------
